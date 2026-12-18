@@ -28,6 +28,28 @@ uv pip install "transformers[torch,audio] @ git+https://github.com/huggingface/t
 
 Then open http://127.0.0.1:8777/
 
+## Docker
+
+Runs the Nano model on CPU, no local Python or `ffmpeg` needed:
+
+```bash
+docker compose up -d
+```
+
+Then open http://127.0.0.1:8777/
+
+The weights (~1 GB) download on first start into the `hf-models` volume, so later
+starts are fast. `docker compose logs -f` shows the progress; the container reports
+healthy once the model is loaded.
+
+Give the Docker engine **at least 8 GB of RAM**. The model keeps the whole decoded
+recording in memory, and a long upload peaks near 4 GB: with less, the kernel
+OOM-kills the process mid-request and the upload fails without a response. On
+Docker Desktop that is Settings > Resources; on colima, `colima start --memory 8`.
+
+Set `HF_TOKEN` in a `.env` file next to `docker-compose.yml` to avoid the Hugging
+Face rate limit on the first download.
+
 This serves the Nano model only (a 0.9 GB download the first time).
 
 Options:

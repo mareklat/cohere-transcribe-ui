@@ -1,0 +1,33 @@
+services:
+  transcribe:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cohere-transcribe-ui:latest
+    container_name: cohere-transcribe-ui
+    ports:
+      - "8777:8777"
+    volumes:
+      # Model weights (~1 GB) survive rebuilds, so they download only once
+      - hf-models:/models
+    environment:
+      # Optional: raises Hugging Face rate limits and speeds up the first download.
+      # Set HF_TOKEN in a .env file next to this one; it stays empty otherwise.
+      HF_TOKEN: ${HF_TOKEN:-}
+    # Long recordings are the memory hog: the model holds the whole decoded file in
+    # memory, and an 8-minute upload peaks near 4 GB. Give the engine at least 8 GB
+    # (Docker Desktop: Settings > Resources; colima: colima start --memory 8) or the
+    # kernel OOM-kills the process mid-request and the upload fails with no response.
+    shm_size: "1gb"
+    healthcheck:
+      # /info answers only after the model has finished loading
+      test: ["CMD", "curl", "-fsS", "http://localhost:8777/info"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # The first run downloads the weights, which takes minutes on a slow link
+      start_period: 15m
+    restart: unless-stopped
+
+volumes:
+  hf-models:

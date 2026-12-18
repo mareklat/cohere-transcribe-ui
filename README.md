@@ -28,6 +28,23 @@ uv pip install "transformers[torch,audio] @ git+https://github.com/huggingface/t
 
 Then open http://127.0.0.1:8777/
 
+This serves the Nano model only (a 0.9 GB download the first time).
+
+Options:
+
+- `--full` - also load the Full 2B model (a 4.3 GB download the first time). This adds a model picker and a *Compare models* button. The Full model loads in the background and becomes selectable when ready.
+- `--host` - address to listen on (default `127.0.0.1`)
+- `--port` - port to listen on (default `8777`)
+
+The device is picked automatically: Apple Silicon GPU (MPS), then CUDA, then CPU.
+The startup log says which one it chose. There is no flag to override it.
+
+On an NVIDIA box, `CUDA_VISIBLE_DEVICES= python server.py` falls back to CPU. On
+Apple Silicon there is no equivalent: PyTorch has no environment variable that
+hides MPS, so forcing CPU means editing `pick_device` in `server.py` or using the
+Docker image below, which is CPU-only. Note that bfloat16 weights are far slower
+than float32 on CPU, which `load_model` already accounts for.
+
 ## Docker
 
 Runs the Nano model on CPU, no local Python or `ffmpeg` needed:
@@ -42,6 +59,10 @@ The weights (~1 GB) download on first start into the `hf-models` volume, so late
 starts are fast. `docker compose logs -f` shows the progress; the container reports
 healthy once the model is loaded.
 
+The container is CPU-only: the image ships the CPU build of PyTorch, and neither
+MPS nor CUDA is reachable from it. Expect transcription to be several times slower
+than running on the host with a GPU.
+
 Give the Docker engine **at least 8 GB of RAM**. The model keeps the whole decoded
 recording in memory, and a long upload peaks near 4 GB: with less, the kernel
 OOM-kills the process mid-request and the upload fails without a response. On
@@ -49,14 +70,6 @@ Docker Desktop that is Settings > Resources; on colima, `colima start --memory 8
 
 Set `HF_TOKEN` in a `.env` file next to `docker-compose.yml` to avoid the Hugging
 Face rate limit on the first download.
-
-This serves the Nano model only (a 0.9 GB download the first time).
-
-Options:
-
-- `--full` - also load the Full 2B model (a 4.3 GB download the first time). This adds a model picker and a *Compare models* button. The Full model loads in the background and becomes selectable when ready.
-- `--host` - address to listen on (default `127.0.0.1`)
-- `--port` - port to listen on (default `8777`)
 
 ## Using it
 

@@ -9,6 +9,7 @@ import contextlib
 import re
 import pathlib
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -76,14 +77,26 @@ def load_model(key):
 
 
 def decode_audio(data: bytes) -> np.ndarray:
-    """Decode any audio/video format ffmpeg understands to 16 kHz mono float32."""
-    proc = subprocess.run(
-        ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", "pipe:0",
-         "-f", "f32le", "-ac", "1", "-ar", str(SAMPLE_RATE), "pipe:1"],
-        input=data, capture_output=True,
-    )
+    """Decode any audio/video format ffmpeg understands to 16 kHz mono float32.
+
+    The upload goes to a temp file rather than ffmpeg's stdin: MP4/M4A files written
+    with the moov atom at the end (most phone and screen recorders) need to seek back
+    to the header, which a pipe cannot do. On a pipe ffmpeg reports "partial file",
+    writes no samples and still exits 0, which looked like "Audio is too short".
+    """
+    with tempfile.NamedTemporaryFile(suffix=".upload") as tmp:
+        tmp.write(data)
+        tmp.flush()
+        proc = subprocess.run(
+            ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", tmp.name,
+             "-f", "f32le", "-ac", "1", "-ar", str(SAMPLE_RATE), "pipe:1"],
+            capture_output=True,
+        )
+    stderr = proc.stderr.decode(errors="replace").strip()
     if proc.returncode != 0:
-        raise ValueError(proc.stderr.decode(errors="replace").strip() or "ffmpeg failed")
+        raise ValueError(stderr or "ffmpeg failed")
+    if not proc.stdout:
+        raise ValueError(stderr or "no audio stream found")
     return np.frombuffer(proc.stdout, dtype=np.float32).copy()
 
 
